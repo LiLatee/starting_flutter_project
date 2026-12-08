@@ -8,8 +8,7 @@ with the password decrypts it locally.
 | --- | --- | --- |
 | `secret_files_list.txt` | Files and directories that are secrets, one path per line, relative to the project root. `#` starts a comment. | yes |
 | `encrypted_secrets.tar.gz.enc` | The encrypted archive of those files. | yes |
-| `CHANGELOG.md` | When, by whom and what changed in the archive. | yes |
-| `secrets_version.txt` | The current archive version, date and author. | yes |
+| `CHANGELOG.md` | When, by whom and what changed in the archive; its newest entry is the archive's version. Generated, do not edit. | yes |
 | `encryption_password.txt` | Your local copy of the password. | **no** (ignored) |
 
 ## Password
@@ -46,13 +45,14 @@ before it overwrites them. Encrypt your changes first if you want to keep them.
    ./tools/secrets/encrypt_secrets.sh -m "Add the staging Sentry DSN"
    ```
 
-   The script shows which files were added, changed or removed, encrypts them, bumps
-   `secrets_version.txt` and adds an entry to `CHANGELOG.md`. If nothing changed, it does nothing.
-4. Commit `encrypted_secrets.tar.gz.enc`, `secrets_version.txt` and `CHANGELOG.md` together.
+   The script shows which files were added, changed or removed, encrypts them and adds an entry
+   with the next version to `CHANGELOG.md`. If nothing changed, it does nothing.
+4. Commit `encrypted_secrets.tar.gz.enc` and `CHANGELOG.md` together.
 
-The archive is binary, so git cannot merge two people's changes. If `secrets_version.txt` or
-`CHANGELOG.md` conflict after a pull or rebase, someone else changed the secrets too: take their
-archive, run `decrypt_secrets.sh`, apply your change again and encrypt.
+The archive is binary, so git cannot merge two people's changes. If the archive or `CHANGELOG.md`
+conflict after a pull or rebase, someone else changed the secrets too: take their archive and
+their `CHANGELOG.md`, run `decrypt_secrets.sh`, apply your change again and encrypt. The script
+adds your entry again, so never merge the changelog by hand.
 
 ## Add a new secret file
 
@@ -104,6 +104,8 @@ is wrong or the archive is damaged, the script fails, and so does the workflow s
   so `tar` never writes into the project directly.
 - `encrypt_secrets.sh` writes the new archive to a temporary file, checks that it decrypts, and only
   then replaces the old one.
+- `CHANGELOG.md` is generated: on every run `encrypt_secrets.sh` rewrites its header, reads the current
+  version from the newest `## Version <number> - ...` entry and adds the next one on top.
 - AES-CBC does not authenticate the data, so the archive is protected against reading, not against
   deliberate tampering by someone who can push to the repository.
 

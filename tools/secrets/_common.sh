@@ -14,7 +14,6 @@ cd "$PROJECT_ROOT"
 ARCHIVE_FILE="tools/secrets/encrypted_secrets.tar.gz.enc"
 LIST_FILE="tools/secrets/secret_files_list.txt"
 PASSWORD_FILE="tools/secrets/encryption_password.txt"
-VERSION_FILE="tools/secrets/secrets_version.txt"
 CHANGELOG_FILE="tools/secrets/CHANGELOG.md"
 CHANGELOG_MARKER="<!-- encrypt_secrets.sh adds new entries below this line. -->"
 
@@ -253,6 +252,46 @@ extract_archive() {
   validate_archive_members "$archive"
   tar -xzf "$archive" -C "$destination"
   (cd "$destination" && ensure_no_special_files .)
+}
+
+# --- Changelog ----------------------------------------------------------------
+
+# Prints everything above the entries. encrypt_secrets.sh rewrites it on every run,
+# so the whole changelog is generated.
+print_changelog_header() {
+  cat <<EOF
+<!-- GENERATED FILE - DO NOT EDIT. Written by tools/secrets/encrypt_secrets.sh. -->
+
+# Secrets changelog
+
+> **Generated file, do not edit it by hand.** \`tools/secrets/encrypt_secrets.sh\` adds an entry
+> every time it encrypts the secrets. The newest entry is the version of the committed archive.
+
+When and by whom the secrets changed, newest first.
+
+$CHANGELOG_MARKER
+EOF
+}
+
+# Prints the version of the newest changelog entry, or 0 when there is no changelog or no entry yet.
+# Fails when the marker is missing or the newest heading is not "## Version <number> - ...".
+read_changelog_version() {
+  [ -f "$CHANGELOG_FILE" ] || {
+    printf '0\n'
+    return 0
+  }
+  awk -v marker="$CHANGELOG_MARKER" '
+    $0 == marker { in_entries = 1; next }
+    in_entries && /^## / {
+      if ($0 ~ /^## Version [0-9]+ - /) { split($0, words, " "); version = words[3] } else { invalid = 1 }
+      found = 1
+      exit
+    }
+    END {
+      if (!in_entries || invalid) exit 1
+      print (found ? version : 0)
+    }
+  ' "$CHANGELOG_FILE"
 }
 
 # --- File comparison ----------------------------------------------------------

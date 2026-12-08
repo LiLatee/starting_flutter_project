@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Encrypts the files listed in tools/secrets/secret_files_list.txt into
 # tools/secrets/encrypted_secrets.tar.gz.enc and records the change in
-# tools/secrets/CHANGELOG.md and tools/secrets/secrets_version.txt.
+# tools/secrets/CHANGELOG.md.
 # See tools/secrets/README.md.
 
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
@@ -11,7 +11,7 @@ usage() {
 Usage: tools/secrets/encrypt_secrets.sh [-m "what changed"] [--new-password]
 
 Encrypts the files listed in $LIST_FILE into $ARCHIVE_FILE,
-bumps the version in $VERSION_FILE and adds an entry to $CHANGELOG_FILE.
+and adds an entry with the next version to $CHANGELOG_FILE.
 Does nothing when the files are the same as in the current archive.
 
 Password, first one found: SECRETS_PASSWORD environment variable,
@@ -56,18 +56,8 @@ for path in "${SECRET_PATHS[@]}"; do
 done
 ensure_no_special_files "${SECRET_PATHS[@]}"
 
-if [ ! -f "$CHANGELOG_FILE" ]; then
-  printf '# Secrets changelog\n\n%s\n' "$CHANGELOG_MARKER" >"$CHANGELOG_FILE"
-fi
-grep -qxF "$CHANGELOG_MARKER" "$CHANGELOG_FILE" ||
-  die "$CHANGELOG_FILE must contain the line: $CHANGELOG_MARKER"
-
-current_version=0
-if [ -f "$VERSION_FILE" ]; then
-  current_version="$(head -n 1 "$VERSION_FILE" | tr -d '[:space:]')"
-  case "$current_version" in
-    '' | *[!0-9]*) die "The first line of $VERSION_FILE must be a number, not '$current_version'." ;;
-  esac
+if ! current_version="$(read_changelog_version)"; then
+  die "Cannot read the current version from $CHANGELOG_FILE. It needs the line '$CHANGELOG_MARKER' followed by entries starting with '## Version <number> - '. It is a generated file: restore it with git."
 fi
 new_version=$((current_version + 1))
 
@@ -143,12 +133,6 @@ changed_at="$(date '+%Y-%m-%d %H:%M %z')"
 changed_by="$(git config user.name || true)"
 changed_by="${changed_by:-${USER:-unknown}}"
 
-{
-  printf '%s\n' "$new_version"
-  printf 'Date of change: %s\n' "$changed_at"
-  printf 'Changed by: %s\n' "$changed_by"
-} >"$VERSION_FILE"
-
 entry_file="$TMP_DIR/changelog_entry.md"
 {
   printf '## Version %s - %s - %s\n\n' "$new_version" "$changed_at" "$changed_by"
@@ -159,15 +143,16 @@ entry_file="$TMP_DIR/changelog_entry.md"
   sed 's/^/- /' "$notes_file"
 } >"$entry_file"
 
-awk -v marker="$CHANGELOG_MARKER" -v entry_file="$entry_file" '
-  { print }
-  $0 == marker && !inserted {
-    print ""
-    while ((getline line < entry_file) > 0) print line
-    inserted = 1
-  }
-' "$CHANGELOG_FILE" >"$TMP_DIR/CHANGELOG.md"
+# Regenerate the header, add the new entry, keep the older entries.
+{
+  print_changelog_header
+  printf '\n'
+  cat "$entry_file"
+  if [ -f "$CHANGELOG_FILE" ]; then
+    awk -v marker="$CHANGELOG_MARKER" 'in_entries { print } $0 == marker { in_entries = 1 }' "$CHANGELOG_FILE"
+  fi
+} >"$TMP_DIR/CHANGELOG.md"
 cat "$TMP_DIR/CHANGELOG.md" >"$CHANGELOG_FILE"
 
 log "Encrypted secrets version $new_version into $ARCHIVE_FILE."
-log "Commit $ARCHIVE_FILE, $VERSION_FILE and $CHANGELOG_FILE together."
+log "Commit $ARCHIVE_FILE and $CHANGELOG_FILE together."

@@ -70,10 +70,7 @@ while IFS= read -r file; do
   fi
 done <"$TMP_DIR/archive_files.lst"
 
-archive_version="unknown"
-if [ -f "$VERSION_FILE" ]; then
-  archive_version="$(head -n 1 "$VERSION_FILE")"
-fi
+archive_version="$(read_changelog_version 2>/dev/null)" || archive_version="unknown"
 log "Secrets archive version: $archive_version (see $CHANGELOG_FILE)."
 
 if [ ! -s "$TMP_DIR/added.lst" ] && [ ! -s "$TMP_DIR/overwritten.lst" ]; then

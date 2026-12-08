@@ -36,14 +36,16 @@ done
 
 require_commands git
 require_git_repo
-read_secret_paths
-
-# Check every path before deleting anything.
-for path in "${SECRET_PATHS[@]}"; do
-  ensure_git_ignored "$path"
-done
+# A wrong line must not stop the purge: every valid path is still deleted, and the script
+# fails at the end, so no decrypted secret stays on disk because of another path.
+read_secret_paths --skip-invalid
+skipped=$INVALID_SECRET_PATHS
 
 for path in "${SECRET_PATHS[@]}"; do
+  if ! check_git_ignored "$path"; then
+    skipped=$((skipped + 1))
+    continue
+  fi
   if [ -e "$path" ] || [ -L "$path" ]; then
     rm -rf -- "$path"
     log "Deleted: $path"
@@ -57,4 +59,7 @@ if [ "$include_password" = true ] && [ -e "$PASSWORD_FILE" ]; then
   log "Deleted: $PASSWORD_FILE"
 fi
 
+if [ "$skipped" -gt 0 ]; then
+  die "Skipped $skipped path(s) from $LIST_FILE, see the errors above. Every other secret was deleted."
+fi
 log "Purge complete."

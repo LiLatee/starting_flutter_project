@@ -37,8 +37,9 @@ trap cleanup EXIT
 
 log() { printf '%s\n' "$*"; }
 warn() { printf 'Warning: %s\n' "$*" >&2; }
+error() { printf 'Error: %s\n' "$*" >&2; }
 die() {
-  printf 'Error: %s\n' "$*" >&2
+  error "$@"
   exit 1
 }
 
@@ -66,27 +67,36 @@ require_git_repo() {
 
 # --- Secret paths -------------------------------------------------------------
 
+# Prints an error and fails when the path from secret_files_list.txt is not a plain relative path.
 validate_secret_path() {
   local path="$1"
   case "$path" in
-    /*) die "Secret path '$path' in $LIST_FILE must be relative to the project root." ;;
-    ./*) die "Secret path '$path' in $LIST_FILE must not start with './'." ;;
-    . | .. | ../* | */.. | */../* | */./* | */.) die "Secret path '$path' in $LIST_FILE must not contain '.' or '..' segments." ;;
-    *'*'* | *'?'* | *'['*) die "Secret path '$path' in $LIST_FILE must not contain wildcards." ;;
+    /*) error "Secret path '$path' in $LIST_FILE must be relative to the project root." ;;
+    ./*) error "Secret path '$path' in $LIST_FILE must not start with './'." ;;
+    . | .. | ../* | */.. | */../* | */./* | */.) error "Secret path '$path' in $LIST_FILE must not contain '.' or '..' segments." ;;
+    *'*'* | *'?'* | *'['*) error "Secret path '$path' in $LIST_FILE must not contain wildcards." ;;
+    *) return 0 ;;
   esac
+  return 1
 }
 
 # Reads secret_files_list.txt into SECRET_PATHS. Skips empty lines and '#' comments,
-# trims whitespace and Windows line endings.
+# trims whitespace and Windows line endings. An invalid path stops the script, unless
+# --skip-invalid is passed: then it is skipped and counted in INVALID_SECRET_PATHS.
 read_secret_paths() {
+  local skip_invalid="${1:-}" line
   [ -f "$LIST_FILE" ] || die "$LIST_FILE does not exist. Create it with one secret path per line."
   SECRET_PATHS=()
-  local line
+  INVALID_SECRET_PATHS=0
   while IFS= read -r line || [ -n "$line" ]; do
     line="${line%$'\r'}"
     line="$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
     case "$line" in '' | '#'*) continue ;; esac
-    validate_secret_path "$line"
+    if ! validate_secret_path "$line"; then
+      [ "$skip_invalid" = "--skip-invalid" ] || exit 1
+      INVALID_SECRET_PATHS=$((INVALID_SECRET_PATHS + 1))
+      continue
+    fi
     SECRET_PATHS+=("$line")
   done <"$LIST_FILE"
   [ "${#SECRET_PATHS[@]}" -gt 0 ] || die "$LIST_FILE does not list any paths."
@@ -103,12 +113,29 @@ is_listed_path() {
 
 # A secret must be ignored by git and must not be tracked, so it can never be committed
 # and purge_secrets.sh can never delete a file that belongs to the repository.
-ensure_git_ignored() {
+# Prints an error and fails when the path is tracked or not ignored.
+check_git_ignored() {
   local path="$1"
   if [ -n "$(git ls-files -- "$path")" ]; then
-    die "'$path' is tracked by git. Remove it from the repository (git rm --cached) before treating it as a secret."
+    error "'$path' is tracked by git. Remove it from the repository (git rm --cached) before treating it as a secret."
+    return 1
   fi
-  git check-ignore -q -- "$path" || die "'$path' is not ignored by git. Add it to .gitignore so it is never committed."
+  if ! git check-ignore -q -- "$path"; then
+    error "'$path' is not ignored by git. Add it to .gitignore so it is never committed."
+    return 1
+  fi
+}
+
+ensure_git_ignored() {
+  check_git_ignored "$1" || exit 1
+}
+
+# Secret paths may hold only regular files and directories. A symlink could make the scripts
+# read or write files outside the listed paths.
+ensure_no_special_files() {
+  local unexpected
+  unexpected="$(find "$@" ! -type f ! -type d)"
+  [ -z "$unexpected" ] || die "Secrets must be regular files or directories, but these are not (for example symlinks): $unexpected"
 }
 
 # --- Password -----------------------------------------------------------------
@@ -217,6 +244,15 @@ validate_archive_members() {
     esac
     is_listed_path "$member" || die "The archive contains '$member', which is not listed in $LIST_FILE."
   done <"$TMP_DIR/members.lst"
+}
+
+# Checks archive $1 and extracts it into the existing directory $2, which must not be the project:
+# files are copied into the project from there, so tar never writes into it directly.
+extract_archive() {
+  local archive="$1" destination="$2"
+  validate_archive_members "$archive"
+  tar -xzf "$archive" -C "$destination"
+  (cd "$destination" && ensure_no_special_files .)
 }
 
 # --- File comparison ----------------------------------------------------------

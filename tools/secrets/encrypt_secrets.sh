@@ -54,6 +54,7 @@ for path in "${SECRET_PATHS[@]}"; do
   [ -e "$path" ] || die "'$path' does not exist. Run tools/secrets/decrypt_secrets.sh first, then make your changes."
   ensure_git_ignored "$path"
 done
+ensure_no_special_files "${SECRET_PATHS[@]}"
 
 if [ ! -f "$CHANGELOG_FILE" ]; then
   printf '# Secrets changelog\n\n%s\n' "$CHANGELOG_MARKER" >"$CHANGELOG_FILE"
@@ -82,7 +83,7 @@ if [ -f "$ARCHIVE_FILE" ]; then
   if ! decrypt_file "$ARCHIVE_FILE" "$TMP_DIR/before.tar.gz"; then
     die "$(describe_password_source) does not decrypt the current $ARCHIVE_FILE. Encrypt only with the password everyone uses; to change it, run with --new-password."
   fi
-  tar -xzf "$TMP_DIR/before.tar.gz" -C "$before_dir"
+  extract_archive "$TMP_DIR/before.tar.gz" "$before_dir"
   if [ "$DECRYPTED_ITERATIONS" != "$PBKDF2_ITERATIONS" ]; then
     printf 'Re-encrypted with %s PBKDF2 iterations (was %s)\n' "$PBKDF2_ITERATIONS" "$DECRYPTED_ITERATIONS" >>"$notes_file"
   fi
@@ -111,7 +112,7 @@ tar -czf "$new_tar" --no-xattrs --exclude='.DS_Store' -T "$TMP_DIR/paths.lst"
 
 after_dir="$TMP_DIR/after"
 mkdir "$after_dir"
-tar -xzf "$new_tar" -C "$after_dir"
+extract_archive "$new_tar" "$after_dir"
 diff_trees "$before_dir" "$after_dir" >"$TMP_DIR/changes.lst"
 
 if [ ! -s "$TMP_DIR/changes.lst" ] && [ ! -s "$notes_file" ]; then

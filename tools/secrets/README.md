@@ -81,7 +81,8 @@ the password because it leaked, also replace the secrets themselves (keys, keyst
 
 Deletes every listed file and directory; the encrypted archive stays. `--include-password` also
 deletes `encryption_password.txt`. It only deletes paths that git ignores and does not track,
-so a wrong line in `secret_files_list.txt` cannot remove project files.
+so a wrong line in `secret_files_list.txt` cannot remove project files. Such a line is skipped
+with an error, the other secrets are still deleted, and the script fails at the end.
 
 ## CI
 
@@ -97,11 +98,28 @@ is wrong or the archive is damaged, the script fails, and so does the workflow s
   error, not as an empty or broken result. Archives from before this change (10 000 PBKDF2
   iterations) still decrypt; the next `encrypt_secrets.sh` run upgrades them.
 - Before anything is written, the scripts check that every listed path and every archive entry is a
-  relative path inside the project, without `..`.
+  relative path inside the project, without `..`. Secrets may only be regular files and directories:
+  symlinks are refused, both locally and in the archive.
+- The archive is extracted into a temporary directory and only its files are copied into the project,
+  so `tar` never writes into the project directly.
 - `encrypt_secrets.sh` writes the new archive to a temporary file, checks that it decrypts, and only
   then replaces the old one.
 - AES-CBC does not authenticate the data, so the archive is protected against reading, not against
   deliberate tampering by someone who can push to the repository.
 
-All scripts need `bash`, `openssl`, `tar`, `gzip` and (except decryption) `git`, and work on macOS
-and Linux. The shared code is in `_common.sh`.
+The shared code is in `_common.sh`.
+
+## Platforms
+
+The scripts need `bash` (3.2 or newer), `openssl`, `tar`, `gzip`, `cmp` and, except for decryption, `git`.
+
+- **macOS:** tested with the system bash 3.2 and Homebrew bash 5, BSD tar and OpenSSL 3.
+  LibreSSL (`/usr/bin/openssl` on macOS) also supports `-pbkdf2 -iter`.
+- **Linux and WSL:** should work with GNU tar and OpenSSL 1.1.1 or newer; used on the Ubuntu CI runners.
+  In WSL, run the scripts from the WSL shell on a checkout made by WSL's git, not from Windows tools.
+- **Windows:** not natively (no bash). Use WSL. Git Bash has every tool the scripts need but is not
+  tested; its terminal may not support the password prompt, so put the password in
+  `encryption_password.txt` there.
+
+`tools/secrets/.gitattributes` keeps the scripts' line endings as LF on every checkout: with Windows
+line endings (CRLF) bash cannot run them.

@@ -50,7 +50,6 @@ fi
 if [ "$PASSWORD_SOURCE" = "prompt" ]; then
   save_password
 fi
-validate_archive_members "$decrypted_archive"
 if [ "$DECRYPTED_ITERATIONS" != "$PBKDF2_ITERATIONS" ]; then
   warn "The archive uses the old, weaker key derivation ($DECRYPTED_ITERATIONS PBKDF2 iterations). Run tools/secrets/encrypt_secrets.sh to upgrade it."
 fi
@@ -58,7 +57,7 @@ fi
 # Extract into a temporary directory first, to see what would change in the project.
 extracted_dir="$TMP_DIR/extracted"
 mkdir "$extracted_dir"
-tar -xzf "$decrypted_archive" -C "$extracted_dir"
+extract_archive "$decrypted_archive" "$extracted_dir"
 
 list_files "$extracted_dir" >"$TMP_DIR/archive_files.lst"
 : >"$TMP_DIR/added.lst"
@@ -103,6 +102,10 @@ if [ -s "$TMP_DIR/overwritten.lst" ] && [ "$force" = false ]; then
   confirm "Overwrite these local files? Changes you have not encrypted will be lost." || die "Cancelled, nothing was changed."
 fi
 
-tar -xzf "$decrypted_archive" -C "$PROJECT_ROOT"
+# Copy only regular files, so nothing from the archive can write outside the listed paths.
+cat "$TMP_DIR/added.lst" "$TMP_DIR/overwritten.lst" | while IFS= read -r file; do
+  mkdir -p "$(dirname "$file")"
+  cp "$extracted_dir/$file" "$file"
+done
 
 log "Decryption complete."

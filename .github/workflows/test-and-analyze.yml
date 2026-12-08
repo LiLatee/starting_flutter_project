@@ -114,5 +114,6 @@ jobs:
             test/**/failures/*.png
 
       - name: Purge secrets
+        if: always() # Remove the decrypted secrets even when an earlier step failed.
         run: |
             ./tools/secrets/purge_secrets.sh

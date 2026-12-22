@@ -73,7 +73,9 @@ if [ -f "$ARCHIVE_FILE" ]; then
   if ! decrypt_file "$ARCHIVE_FILE" "$TMP_DIR/before.tar.gz"; then
     die "$(describe_password_source) does not decrypt the current $ARCHIVE_FILE. Encrypt only with the password everyone uses; to change it, run with --new-password."
   fi
-  extract_archive "$TMP_DIR/before.tar.gz" "$before_dir"
+  # The current archive is only compared with the new one, so it may hold a path that was
+  # renamed or removed in the list since.
+  extract_archive "$TMP_DIR/before.tar.gz" "$before_dir" --allow-unlisted
   if [ "$DECRYPTED_ITERATIONS" != "$PBKDF2_ITERATIONS" ]; then
     printf 'Re-encrypted with %s PBKDF2 iterations (was %s)\n' "$PBKDF2_ITERATIONS" "$DECRYPTED_ITERATIONS" >>"$notes_file"
   fi

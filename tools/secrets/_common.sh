@@ -234,22 +234,25 @@ decrypt_file() {
 }
 
 # Every member of the archive must be a relative path inside one of the listed secret paths.
+# With --allow-unlisted it only has to be a relative path inside the project.
 validate_archive_members() {
-  local archive="$1" member
+  local archive="$1" allow_unlisted="${2:-}" member
   tar -tzf "$archive" >"$TMP_DIR/members.lst"
   while IFS= read -r member || [ -n "$member" ]; do
     case "$member" in
       /* | .. | ../* | */.. | */../*) die "The archive contains an unsafe path: '$member'." ;;
     esac
-    is_listed_path "$member" || die "The archive contains '$member', which is not listed in $LIST_FILE."
+    [ "$allow_unlisted" = "--allow-unlisted" ] || is_listed_path "$member" ||
+      die "The archive contains '$member', which is not listed in $LIST_FILE."
   done <"$TMP_DIR/members.lst"
 }
 
 # Checks archive $1 and extracts it into the existing directory $2, which must not be the project:
 # files are copied into the project from there, so tar never writes into it directly.
+# $3 is passed to validate_archive_members.
 extract_archive() {
   local archive="$1" destination="$2"
-  validate_archive_members "$archive"
+  validate_archive_members "$archive" "${3:-}"
   tar -xzf "$archive" -C "$destination"
   (cd "$destination" && ensure_no_special_files .)
 }

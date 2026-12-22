@@ -126,20 +126,13 @@ dart run build_runner build --delete-conflicting-outputs
 
 ## Files
 
-- All secret files and directoriee are stored in `secrets/encrypted_secrets.tar.gz.enc`.
-- All secret files and directoriee are defined in `secrets/secret_files_list.txt`.
-e.g.
-```
-android/app/keystore
-android/app/key.properties
-secrets/keys
-firebase.json
-```
-- `tools/secrets/encrypt_secrets.sh` script takes all the files defined in `tools/secrets/secret_files_list.txt`, encrypts them and zips into `secrets/encrypted_secrets.tar.gz.enc`.
-- `tools/secrets/decrypt_secrets.sh` script unzips all the files defined in `tools/secrets/secret_files_list.txt` and places them in appropriate places.
-- In order to use both above scripts you need to provide password in `tools/secrets/encryption_password.txt`. In order to get password contact: marcin.hradowicz@gmail.com
-You can generate a new password using that command `openssl rand -base64 16`.
-- `tools/secrets/purge_secrets.sh` deletes all secrets defined in `tools/secrets/secret_files_list.txt`.
+All secret files and directories are listed in `tools/secrets/secret_files_list.txt` and stored encrypted in `tools/secrets/encrypted_secrets.tar.gz.enc`.
+
+- `tools/secrets/decrypt_secrets.sh` decrypts them into place.
+- `tools/secrets/encrypt_secrets.sh` encrypts your changes and records them in `tools/secrets/CHANGELOG.md`.
+- `tools/secrets/purge_secrets.sh` deletes the decrypted files.
+
+See [tools/secrets/README.md](tools/secrets/README.md) for how to use them, the password and changing secrets.
 
 ## iOS
 
